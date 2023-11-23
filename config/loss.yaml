@@ -1,0 +1,6 @@
+path_csv: null
+alpha_lr: 0.7
+path_dir: null
+figsize: (10,7)
+metrics: loss
+ex_dir: null

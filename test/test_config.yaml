@@ -1,0 +1,226 @@
+path_run_dir: ${path_export_dir}/${hydra.job.name}/${dataset.train.opt}_max_len${datamodule.datamodule.max_len}/ubarn_mtan/mtan_grad${module.mtan_grad}_ubarn_grad${module.ubarn_grad}_wrec_${train.w_rec}_winv_${train.w_inv}_w\var_${train.w_var}_wcov_${train.w_cov}
+load_model: false
+path_dir_model: /home/ad/dumeuri/trainings/interpol_ssl_ubarnmtan/
+dir_training: max_len60_len_in30/2023-06-16_09-27-43
+seed: 1
+compile: false
+path_export_dir: /home/ad/dumeuri/trainings/mt_ssl
+verbose: 0
+load_pretrain_model: true
+pretrain_model_path: /home/ad/dumeuri/trainings/mt_ssl/reconstruction/reconstruction_max_len60_len_in30/ubarn_mtan_2pe/mtan_gradTrue_ubarn_gradFalse_wlt1_wrec_1/2023-11-09_14-20-24/lightning_logs/version_0/checkpoints/last.ckpt
+datamodule:
+  datamodule:
+    _target_: mt_ssl.data.datamodule.multitask_datamodule.MTDataModule
+    num_workers: 4
+    max_len: 60
+    len_in: 30
+    batch_size: 1
+    crop_size: 64
+    s2_band: null
+    path_dir_csv: /home/ad/dumeuri/DeepChange/MMDC_OE
+    modalities:
+    - s2
+    prefetch_factor: 2
+    scale_doy: null
+    non_blocking: true
+module:
+  _target_: mt_ssl.module.multiview_module.MultiViewModule
+  projector:
+    _target_: mt_ssl.model.projector.ClassicProject
+    d_in: 400
+    l_dim:
+    - 64
+    d_out: 64
+  repr_encoder:
+    _target_: mt_ssl.model.mtan_repr_encoder_2pe.MTANReprEncoder2Pe
+    ubarn:
+      _target_: mt_ssl.model.ubarn.UBarn
+      ne_layers: 3
+      d_model: 64
+      d_hidden: 32
+      dropout: 0.1
+      block_name: pff
+      norm_first: false
+      nhead: 4
+      attn_dropout: 0.1
+      encoding_config:
+        _target_: mt_ssl.model.utae_unet.Unet
+        encoder_widths:
+        - 64
+        - 64
+        - 64
+        - 128
+        decoder_widths:
+        - 32
+        - 32
+        - 64
+        - 128
+        encoder_norm: group
+        padding_mode: reflect
+        decoding_norm: batch
+        return_maps: false
+        str_conv_k: 4
+        str_conv_s: 2
+        str_conv_p: 1
+        border_size: 0
+        skip_conv_norm: batch
+      pe_module: null
+      max_len_pe: 3000
+      pe_cst: 1000
+      use_transformer: true
+    mtan:
+      _target_: torchmuntan.mtan_2pe.MTAN2PE
+      time_embedding_dim: 128
+      number_of_attention_heads: 4
+      direct: true
+      scale_doy: 3000
+      use_fixed_pe: false
+  decoder:
+    _target_: mt_ssl.model.decoder.HEMTANDecoder2Pe
+    mtan_decoder:
+      _target_: torchmuntan.mtan_2pe.MTAN2PE
+      time_embedding_dim: 128
+      number_of_attention_heads: 4
+      direct: false
+      scale_doy: 3000
+      use_fixed_pe: false
+    sub_decoder: null
+    d_in: 32
+    run_prob: false
+    run_det: true
+    d_model: 32
+    out_mean_var: false
+    use_encoder_mlp: false
+  final_decoder:
+    _target_: mt_ssl.model.convolutionalblock.ConvBlock
+    block_name: last
+  pretrained_load_weights: null
+  d_repr: 16
+  reference_time_points: /home/ad/dumeuri/code/multitask_ubarn/10_refdates_pretraining.npy
+  load_true_reference_time_points: true
+  override_pe: false
+  pretrained_mtan_path: null
+  mtan_grad: true
+  pretrained_ubarn_path: null
+  ubarn_grad: true
+  temporal_mse: true
+train:
+  w_rec: 1
+  w_var: 0
+  w_inv: 1
+  w_cov: 0
+  rec_loss:
+    _target_: torch.nn.MSELoss
+  scheduler:
+    _target_: torch.optim.lr_scheduler.CosineAnnealingWarmRestarts
+    T_0: 2
+    T_mult: 2
+  optimizer_monitor: val_total_loss
+  trainer:
+    _target_: lightning.pytorch.Trainer
+    log_every_n_steps: 10
+    devices: -1
+    accelerator: gpu
+    deterministic: false
+    enable_model_summary: false
+    max_epochs: 2000
+    min_epochs: 1000
+    detect_anomaly: true
+    accumulate_grad_batches: 1
+    limit_val_batches: 1.0
+    limit_train_batches: 1.0
+    check_val_every_n_epoch: 1
+    profiler: simple
+    precision: bf16
+    strategy:
+      _target_: lightning.pytorch.strategies.DDPStrategy
+      find_unused_parameters: true
+  batch_size: 3
+  return_attns: true
+  lr: 0.001
+  seed: 1
+  optimizer:
+    _target_: torch.optim.Adam
+  profiler: null
+  matmul_prec: high
+callbacks:
+  checkpoint:
+    _target_: lightning.pytorch.callbacks.ModelCheckpoint
+    monitor: val_total_loss
+    verbose: true
+    save_top_k: 2
+    save_last: true
+    auto_insert_metric_name: true
+    filename: metric-{epoch:02d}-{val_total_loss:.4f}
+  summary_callback:
+    _target_: lightning.pytorch.callbacks.ModelSummary
+    max_depth: 8
+  learningrate:
+    _target_: lightning.pytorch.callbacks.LearningRateMonitor
+  stopping:
+    _target_: lightning.pytorch.callbacks.EarlyStopping
+    monitor: val_total_loss
+    mode: min
+    patience: 20
+logger:
+  tensorboard:
+    _target_: lightning.pytorch.loggers.TensorBoardLogger
+    log_graph: true
+    save_dir: /home/ad/dumeuri/trainings/
+  csv:
+    _target_: lightning.pytorch.loggers.csv_logs.CSVLogger
+dataset:
+  train:
+    _target_: mt_ssl.data.dataset.multitask_dataset.MTDataset
+    opt: interpol
+    directory: /home/ad/dumeuri/DeepChange/MMDC_OE/PT_FORMAT_4/train
+    crop_type: Random
+    s2_tile:
+    - 30TXT
+    - 31TDL
+    - 31TEN
+    - 32TPQ
+    - 32TPT
+    - 32UMB
+    - 32UQD
+    - 33TVM
+    - 33TYJ
+    - 33UXR
+    - 34TFR
+    - 34UEC
+    s2_max_ccp: 0.5
+    modalities:
+    - s2
+    extract_true_doy: true
+  val:
+    _target_: mt_ssl.data.dataset.multitask_dataset.MTDataset
+    directory: /home/ad/dumeuri/DeepChange/MMDC_OE/PT_FORMAT_4/val
+    opt: interpol
+    crop_type: Center
+    s2_tile:
+    - 30TYR
+    - 31TEK
+    - 32TNR
+    - 32UPC
+    - 33TXK
+    - 34UDB
+    s2_max_ccp: 0.5
+    modalities:
+    - s2
+    extract_true_doy: true
+  test:
+    _target_: mt_ssl.data.dataset.multitask_dataset.MTDataset
+    opt: interpol
+    directory: /home/ad/dumeuri/DeepChange/MMDC_OE/PT_FORMAT_4/val
+    crop_type: Center
+    s2_tile:
+    - 30TYR
+    - 31TEK
+    - 32TNR
+    - 32UPC
+    - 33TXK
+    - 34UDB
+    s2_max_ccp: 0.5
+    modalities:
+    - s2
+    extract_true_doy: true
