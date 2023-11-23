@@ -1,0 +1,3 @@
+* Compare $t_r$ influence
+* mTAN vs GF
+* mTAN vs Learned queries 
