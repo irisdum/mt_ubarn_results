@@ -81,7 +81,7 @@ def plot_losses_lr_params(
                     ax=ax0,
                     logy=log_y,
                 )
-                print(loaded)
+                # print(loaded)
             if loaded:
                 file_subname += f"{model_name}_"
                 leg += [metric]
